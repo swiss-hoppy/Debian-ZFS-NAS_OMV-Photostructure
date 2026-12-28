@@ -1,6 +1,6 @@
 # Your own encrypted home NAS, set up with one command
 
-Turns a PC with Debian 13 into a NAS with OpenMediaVault 8 and ZFS: encrypted disks,
+Turns a PC with Debian 13 into a ZFS-based NAS with OpenMediaVault and [Photostructure](https://photostructure.com/): encrypted disks,
 shared folders for every user, snapshots, a firewall and messages on your phone.
 You answer some questions, the setup does the rest.
 
@@ -102,11 +102,11 @@ recovery, and what was tested and what was not.
 This is a hobby project. Questions and reports are welcome under **Issues**, but
 nobody can promise an answer. Never post passwords, keys or your `nas.conf` there.
 
-The scripts and the manual were written with Claude, the AI assistant of Anthropic.
+The scripts and the manual were written with the help of Claude, the AI assistant of Anthropic.
 The project does not belong to Debian, OpenMediaVault, Proxmox or PhotoStructure.
 
 ## Licence
 
-Copyright (C) 2026 The nas-setup contributors. Free software under the GNU General
+Copyright (C) 2026 The Swiss_Hoppy contributors. Free software under the GNU General
 Public License, version 3 or (at your option) any later version
 (`GPL-3.0-or-later`), without any warranty: see [`LICENSE`](LICENSE).
