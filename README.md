@@ -105,6 +105,8 @@ nobody can promise an answer. Never post passwords, keys or your `nas.conf` ther
 The scripts and the manual were written with the help of Claude, the AI assistant of Anthropic.
 The project does not belong to Debian, OpenMediaVault, Proxmox or PhotoStructure.
 
+What happens to your data: [privacy notice](PRIVACY.md).
+
 ## Licence
 
 Copyright (C) 2026 The Swiss_Hoppy contributors. Free software under the GNU General
