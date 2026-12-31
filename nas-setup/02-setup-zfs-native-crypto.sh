@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-# Step 02: Native-encrypted ZFS pool and its boot units (2026-12_11).
+# Step 02: Native-encrypted ZFS pool and its boot units (2026-12_15).
 # Creating a pool, it looks for the free disks (as long as there is none, it
 # waits for the owner to connect one) and asks for the pool's name, how the
 # disks work together (mirror, raidz, single) and which disks to use; the
@@ -16,8 +16,8 @@
 #   bash 02-setup-zfs-native-crypto.sh --refresh   re-apply the boot units, the
 #        scrub schedule and the emergency reserve on a running system, create
 #        datasets that nas.conf lists but the pool does not have yet (step 03
-#        normally does), apply changed recordsizes/properties, and report the
-#        ZFS kernel module.
+#        normally does), apply changed recordsizes/properties, write the rule
+#        for the ZFS packages (below), and report the ZFS kernel module.
 #        Never deletes or overwrites data.
 #
 # CREATE mode:
@@ -59,8 +59,12 @@
 #
 # ZFS kernel module: on a Proxmox kernel (installed by step 01) the kernel's own
 # prebuilt module is used, and ZFS packages that are installed already stay as
-# they are (`nas update` updates them). On a Debian kernel the module is built
-# with DKMS. While `openmediavault-kernel`, `zfsutils-linux` or
+# they are (`nas update` updates them). A rule for apt keeps Debian's ZFS tools
+# and zfs-dkms out there (/etc/apt/preferences.d/00-nas-zfs.pref): OMV's
+# WriteCache keeps the package lists in RAM, so after a restart the list of the
+# Proxmox repository can be missing, and an update in OMV's web interface would
+# replace Proxmox's packages by Debian's. On a Debian kernel the module is built
+# with DKMS, and there is no such rule. While `openmediavault-kernel`, `zfsutils-linux` or
 # `openmediavault-zfs` (on a Debian kernel also `zfs-dkms`) is still to
 # install, the step stops when a package source cannot be read.
 #
@@ -152,12 +156,39 @@ for cmd in lsblk find sort readlink wipefs sgdisk dd systemctl apt-get openssl; 
 RESERVE_GB=$((10#$RESERVE_GB))   # 08 is 8, not an octal number
 
 # ----------------------------- ZFS prerequisites -----------------------------
+ZFS_RULE="${NAS_ZFS_RULE:-/etc/apt/preferences.d/00-nas-zfs.pref}"
+
+# On a Proxmox kernel: the rule that apt never takes these packages from Debian.
+# The kernel brings its own module, and the tools come from Proxmox. On a Debian
+# kernel, which needs Debian's zfs-dkms, the rule goes.
+# - The name begins with 00: of two rules for a package apt takes the first, and
+#   the OMV Kernel plugin has one that prefers the backports.
+# - Two records: the backports call themselves "Debian Backports".
+# - libzfs and libzpool are not in it: they come from Debian on purpose.
+write_zfs_rule() {
+    local origin pkgs="zfsutils-linux zfs-zed libnvpair3linux libuutil3linux zfs-dkms"
+    if [[ "$(uname -r)" != *-pve ]]; then
+        rm -f "$ZFS_RULE"
+        return 0
+    fi
+    {
+        echo "# Written by nas-setup (step 02): with the Proxmox kernel, the ZFS tools come"
+        echo "# from Proxmox and never from Debian. README.md, \"After updates and upgrades\"."
+        for origin in "Debian Backports" "Debian"; do
+            printf '\nPackage: %s\nPin: release o=%s\nPin-Priority: -1\n' "$pkgs" "$origin"
+        done
+    } > "$ZFS_RULE" || die "The rule for the ZFS packages could not be written (${ZFS_RULE}); your disks are untouched. Is the disk with Debian full? ('df -h /' shows it.)"
+    chmod 0644 "$ZFS_RULE"
+}
+
+# Install what ZFS needs, and load its module.
 install_zfs_packages() {
     local p strict=0 no_lists no_install
     local -a pkgs=(openmediavault-kernel zfsutils-linux openmediavault-zfs)
     [[ "$(uname -r)" == *-pve ]] || pkgs+=(zfs-dkms)
     no_lists="Not every server with the software packages could be reached (Err: or E: in the log), so nothing was installed, and your disks are untouched. Often that passes by itself: check the network cable, wait a few minutes and try again. (On a NAS whose firewall blocks the Internet, first type 'nas-internet on'.)"
     no_install="The software for the encrypted storage could not be installed; your disks are untouched. Is the Internet connection stable, and is there room on the disk with Debian ('df -h /' shows it)? Then try again."
+    write_zfs_rule
     # While one of these packages is still to install, every package source
     # must be read (--error-on=any, as in `nas update`): apt-get only warns
     # about a source it cannot reach, and without the Proxmox repository's
@@ -428,7 +459,9 @@ report_kernel_module() {
           "$(dpkg-query -W -f='${Status}' zfs-dkms 2>/dev/null || true)" == *"install ok installed"* ]]; then
         echo "  NOTE: zfs-dkms is still installed although the Proxmox kernel has its own"
         echo "        module. Remove it with 'apt-get remove zfs-dkms' (stop if apt also"
-        echo "        wants to remove openmediavault-zfs)."
+        echo "        wants to remove openmediavault-zfs). That deletes the file that opens"
+        echo "        the pool at a restart. Write it again, right afterwards:"
+        echo "        zpool set cachefile=/etc/zfs/zpool.cache ${POOL}"
     fi
 }
 
@@ -449,6 +482,7 @@ if [[ "$MODE" == "--refresh" ]]; then
     for cmd in zpool zfs; do need_cmd "$cmd"; done
     zpool list -H "$POOL" >/dev/null 2>&1 ||
         die "The pool '${POOL}' is not imported: its disks are not connected, or it was exported (zpool status shows the pools). Nothing was changed."
+    write_zfs_rule
     install_boot_units
     ensure_datasets
     ensure_reserve

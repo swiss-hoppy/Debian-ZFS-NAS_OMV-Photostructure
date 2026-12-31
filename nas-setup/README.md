@@ -1,4 +1,4 @@
-# NAS setup for OpenMediaVault 8 / Debian 13 — Version 2026-12_14
+# NAS setup for OpenMediaVault 8 / Debian 13 — Version 2026-12_15
 
 A guided, repeatable installation of a home NAS on Debian 13 with
 OpenMediaVault 8: an encrypted ZFS pool, SMB shares with per-user access,
@@ -736,7 +736,8 @@ that is done.
   after the reboot, with the configuration that is used in the end.
 - **`--refresh`** any time: creates datasets that are in `nas.conf` but not on
   the pool yet, applies changed recordsizes or properties (to data written from
-  then on), re-applies the boot units, the scrub schedule and the reserve.
+  then on), re-applies the boot units, the scrub schedule, the reserve and the rule
+  for the ZFS packages.
   Datasets it does not know are left alone.
 - **Scrub:** exactly one schedule - the OMV ZFS plugin's own Scrub Job
   (Storage > zfs > Scrub Jobs) if enabled, otherwise the timer
@@ -750,7 +751,9 @@ that is done.
   `--refresh` holds it back again (also after a change of `RESERVE_GB`).
 - **ZFS module:** part of the Proxmox kernel; on a Debian kernel DKMS rebuilds
   it at every kernel update. `nas-summary` lists every kernel and whether it
-  has a module - check it before rebooting after updates.
+  has a module - check it before rebooting after updates. With the Proxmox kernel a
+  rule for apt keeps Debian's ZFS tools and `zfs-dkms` out
+  ([why](#after-updates-and-upgrades)).
 
 ### 03 - Users, shared folders and apps
 
@@ -1138,10 +1141,12 @@ files OMV never touches. The risk is that something stops working quietly -
 `nas check` looks for exactly that (also as the Scheduled Task "NAS: check
 after updates").
 
-**After every update** `nas update` does it all. By hand (apt, or System >
+**Install updates with `nas update`**: it does all of this. By hand (apt, or System >
 Update Management):
 
-1. `nas internet on`, install the updates.
+1. `nas internet on`, then `apt-get update` (in OMV: the button that checks for new
+   updates), and only then install them. After a restart the NAS does not have its
+   package lists any more, because OMV keeps them in memory.
 2. `nas check`. Fix every FAIL before you reboot or log out; each line says
    what to do.
 3. If it reports a pending reboot: reboot, then `nas check` again.
@@ -1155,6 +1160,25 @@ What can change quietly, and what the check looks at:
 - **Kernel updated** → the kernel GRUB boots must have a ZFS module, or the pool
   stays closed, and its initrd, or the NAS does not start; a package
   installation that did not finish is named too. Checked before you reboot.
+- **ZFS packages** → with the Proxmox kernel they come from Proxmox. If its package
+  list is missing during an update, the newer ones of Debian would replace them, with
+  `zfs-dkms`, which builds a second module. Since 2026-12_15 a rule prevents that
+  (`/etc/apt/preferences.d/00-nas-zfs.pref`, written by step 02); `nas check` warns if it
+  is missing or does not work, or if packages of Debian are installed. The way back, as
+  root, before a restart (stop if apt also wants to remove `openmediavault-zfs`; `tank` is
+  the name of your pool). Do not leave out the line with `zpool set`: when `zfs-dkms` is
+  removed, it deletes the file that opens the pool at a restart.
+
+  ```sh
+  nas internet on
+  apt-get update
+  v="$(apt-cache madison zfsutils-linux | awk '$3 ~ /pve/ { print $3; exit }')"; echo "$v"
+  apt-get install --allow-downgrades zfsutils-linux="$v" zfs-zed="$v" \
+      libnvpair3linux="$v" libuutil3linux="$v" zfs-dkms-
+  zpool set cachefile=/etc/zfs/zpool.cache tank
+  nas internet off
+  nas check
+  ```
 - **Key-only SSH** → sshd must still read `/root/.ssh/authorized_keys`. Keep the
   session open until a FAIL here is fixed; the console always works.
 - **Debian's `nftables.service`** must stay disabled (it flushes all rules).
@@ -1326,7 +1350,7 @@ The installation with its restarts, the S.M.A.R.T. monitoring of all disks and t
 processor's frequency setting work there as this manual says; no scheduled self-test of a
 disk was due yet.
 
-**In virtual machines** (Hyper-V, small virtual disks), in November and December 2026:
+**In virtual machines** (Hyper-V, for 2026-12_15 QEMU; small virtual disks), in November and December 2026:
 complete installations with all ten steps, updates of a NAS that an earlier version had
 set up, and recoveries after a lost system disk. Wrong answers were typed on purpose, and
 the defects that were found are repaired, except for what a power cut in step 01 or
@@ -1345,6 +1369,11 @@ things:
 - **Daily use:** `nas add`, `nas restore`, `nas update` with a new kernel of Debian, the
   snapshot plan taken away and chosen again, snapshots missed while the NAS was off, the
   phone messages about a broken disk.
+- **The ZFS packages (2026-12_15):** an update without the package list of Proxmox, on a new
+  NAS and on one of 2026-12_14 after its update: the packages stay. Without the rule they
+  were replaced, `zfs-dkms` could not be built, and the way back in this manual repaired it,
+  also after a restart. The same with OMV's own pages: an update there keeps the packages,
+  and installing a plugin did not touch them, even without the rule.
 - **PhotoStructure:** its download blocked and then working, its page, the page that
   offers another sign-in (nobody signed in with one), and the way back.
 - **The screen:** every page but those of step 10 in windows of 80x24 and 120x30, the
@@ -1381,6 +1410,22 @@ system and two for the data.
 Newest first. A version is named after its month and its number in that month:
 `YYYY-MM_NN`. Versions before 2026-12_14 were not public; where this manual names one of
 them, it is about a NAS that was set up with it.
+
+### 2026-12_15 (2026-12-31)
+
+Changed files: `00-install-all.sh`, `02-...sh`, `nas-after-update.sh` and `README.md`.
+
+- **An update no longer replaces the ZFS packages of Proxmox by Debian's.** That could
+  happen when updates were installed in OMV's web interface after a restart, while the
+  package list of Proxmox was missing. A rule for apt prevents it (step 02; only with the
+  Proxmox kernel).
+- **The hint of step 02 on removing `zfs-dkms`** names the command that must follow: without
+  it, the pool is not opened at the next restart.
+- **`nas check`** warns if the rule is missing or does not work, or if ZFS packages of
+  Debian are installed; [the way back](#after-updates-and-upgrades) is in this manual.
+
+An installed NAS gets the rule when `00-install-all.sh` runs once with the new files. The
+pool and `nas.conf` stay as they are.
 
 ### 2026-12_14 (2026-12-28)
 

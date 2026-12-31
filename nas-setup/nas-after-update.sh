@@ -5,7 +5,7 @@
 # It only READS the system; the one file it writes is its own record of package
 # versions (/var/lib/nas-setup/after-update-versions), so the next run can show
 # what changed in between - not even that with NAS_CHECK_NO_RECORD=1 (the daily
-# check of nas-notify runs it so). (2026-12_14)
+# check of nas-notify runs it so). (2026-12_15)
 #
 #   bash nas-after-update.sh              run the checks
 #   bash nas-after-update.sh --install    install as /usr/local/sbin/nas-after-update,
@@ -27,7 +27,9 @@
 #      setup scripts know (release-<id>.conf; 00-10 refuse to run on another).
 #   2. Kernel: a reboot pending; a package installation that did not finish;
 #      every kernel's ZFS module; the kernel GRUB boots by default has one, and
-#      its initrd; ZFS tools and module from the same release.
+#      its initrd; ZFS tools and module from the same release. With a Proxmox
+#      kernel: the ZFS tools are Proxmox's, zfs-dkms is not installed, and the
+#      rule of step 02 that keeps Debian's away is there and works.
 #   3. Pool: imported, healthy, unlocked, not too full (80% warning, 90%
 #      problem), all datasets mounted; the key file opens the pool at the next
 #      boot; the key's backup on the NAS is there and encrypted (no copy of
@@ -75,6 +77,7 @@ FW_CONF="${NAS_FW_CONF:-/etc/nas-firewall/nas-firewall.conf}"
 OMV_CONFIG="${NAS_OMV_CONFIG:-/etc/openmediavault/config.xml}"
 OMV_DIRTY="${NAS_OMV_DIRTY:-/var/lib/openmediavault/dirtymodules.json}"
 OMV_CRON_DIR="${NAS_OMV_CRON_DIR:-/var/lib/openmediavault/cron.d}"
+ZFS_RULE="${NAS_ZFS_RULE:-/etc/apt/preferences.d/00-nas-zfs.pref}"
 GRUB_CFG="${NAS_GRUB_CFG:-/boot/grub/grub.cfg}"
 ROOT_KEYS="${NAS_ROOT_KEYS:-/root/.ssh/authorized_keys}"
 NTFY_YML="${NAS_NTFY_YML:-/etc/ntfy/server.yml}"
@@ -404,6 +407,38 @@ if have zfs; then
             warn "ZFS tools ${user_v} and kernel module ${kmod_v} are different releases." \
                 "Usually harmless for daily use, but new pool features may not work. Check after the next kernel update."
         fi
+    fi
+fi
+
+# The version of package $1 that apt would install now (empty: none).
+apt_candidate() {
+    LC_ALL=C apt-cache policy "$1" 2>/dev/null | awk '$1 == "Candidate:" && $2 != "(none)" { print $2 }'
+}
+# With a Proxmox kernel the ZFS tools come from Proxmox (their versions contain
+# "pve") and the module from the kernel. An update without the list of the Proxmox
+# repository would take Debian's; the rule of step 02 prevents that.
+if [[ "$RUNNING" == *-pve ]]; then
+    foreign=""
+    for p in zfsutils-linux zfs-zed libnvpair3linux libuutil3linux zfs-dkms; do
+        # ("install ok half-configured" too: zfs-dkms cannot be built for every kernel.)
+        [[ "$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)" == "install ok "* ]] || continue
+        if [[ "$p" == zfs-dkms || "$(pkg_ver "$p")" != *pve* ]]; then foreign+="${foreign:+, }${p}"; fi
+    done
+    tools_next="$(apt_candidate zfsutils-linux)"
+    if [[ -n "$foreign" ]]; then
+        warn "ZFS packages of Debian are installed, but this Proxmox kernel needs those of Proxmox: ${foreign}." \
+            "Do not reboot yet. The way back: README.md in the folder nas-setup, \"After updates and upgrades\"."
+    fi
+    if [[ ! -s "$ZFS_RULE" ]]; then
+        warn "The rule that keeps the ZFS packages of Proxmox at updates is missing (${ZFS_RULE})." \
+            "Run the setup once more, it writes the rule: bash 00-install-all.sh   (in the folder nas-setup)" \
+            "Until then install updates only with: nas update"
+    elif [[ -n "$(apt_candidate zfs-dkms)" || ( -z "$foreign" && -n "$tools_next" && "$tools_next" != *pve* ) ]]; then
+        warn "The rule that keeps the ZFS packages of Proxmox at updates does not work: apt would install Debian's (${ZFS_RULE})." \
+            "Install updates only with: nas update   (and stop there if it lists zfs-dkms)" \
+            "Is there a newer version of these scripts? It may have a new rule."
+    elif [[ -z "$foreign" ]]; then
+        ok "ZFS packages: from Proxmox, and an update keeps them."
     fi
 fi
 

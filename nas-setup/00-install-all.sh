@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # 00-install-all.sh: runs Steps 01-10 in order, reboots where required and
-# finishes with the setup summary (/root/NAS-SETUP-SUMMARY.txt). (2026-12_14)
+# finishes with the setup summary (/root/NAS-SETUP-SUMMARY.txt). (2026-12_15)
 #
 # Before: install Debian 13 yourself (no desktop, with the SSH server, a root
 # password) and copy this folder to the NAS, e.g. with scp into the home of
@@ -945,6 +945,12 @@ detect_upgrades() {
     if step_done 06 && [[ -x /usr/local/sbin/nas-cpu-power ]] &&
        ! grep -qs 'omv_governor' /usr/local/sbin/nas-cpu-power; then
         upgrade_rerun 06 "the CPU frequency scaling chosen in OpenMediaVault stays in force after a restart."
+    fi
+    # 2026-12_15: a rule keeps Debian's ZFS packages away from the Proxmox
+    # kernel. Step 02 never runs again; its safe mode (--refresh) writes it.
+    if step_done 02 && [[ "$(uname -r)" == *-pve && ! -s /etc/apt/preferences.d/00-nas-zfs.pref ]]; then
+        log "The storage settings are applied again (your data stays): a rule that keeps the ZFS packages of the Proxmox kernel at updates."
+        state_del zfsunits
     fi
 }
 # Step 07's stand-in starts the ZFS plugin's snapshot script with TZ=UTC (2026-11_08).
