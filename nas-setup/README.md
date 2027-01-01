@@ -1,4 +1,4 @@
-# NAS setup for OpenMediaVault 8 / Debian 13 — Version 2026-12_15
+# NAS setup for OpenMediaVault 8 / Debian 13 — Version 2027-01_01
 
 A guided, repeatable installation of a home NAS on Debian 13 with
 OpenMediaVault 8: an encrypted ZFS pool, SMB shares with per-user access,
@@ -1182,8 +1182,8 @@ What can change quietly, and what the check looks at:
 - **Key-only SSH** → sshd must still read `/root/.ssh/authorized_keys`. Keep the
   session open until a FAIL here is fixed; the console always works.
 - **Debian's `nftables.service`** must stay disabled (it flushes all rules).
-- Also: pool health, the key (loaded, and the file the next boot needs) and
-  mounts, the key's encrypted backup and recovery
+- Also: pool health, the key (loaded, and the file the next boot needs),
+  the import of the pool at the next boot, mounts, the key's encrypted backup and recovery
   sheet, how full the pool is (a warning from 80 %, a problem from 90 %), the
   free space of the system disk (a warning below 2 GB, a problem below 500 MB),
   services and the pool guard, firewall and Internet switch, IPv6, https,
@@ -1350,7 +1350,7 @@ The installation with its restarts, the S.M.A.R.T. monitoring of all disks and t
 processor's frequency setting work there as this manual says; no scheduled self-test of a
 disk was due yet.
 
-**In virtual machines** (Hyper-V, for 2026-12_15 QEMU; small virtual disks), in November and December 2026:
+**In virtual machines** (Hyper-V, since 2026-12_15 QEMU; small virtual disks), from November 2026 to January 2027:
 complete installations with all ten steps, updates of a NAS that an earlier version had
 set up, and recoveries after a lost system disk. Wrong answers were typed on purpose, and
 the defects that were found are repaired, except for what a power cut in step 01 or
@@ -1374,6 +1374,9 @@ things:
   were replaced, `zfs-dkms` could not be built, and the way back in this manual repaired it,
   also after a restart. The same with OMV's own pages: an update there keeps the packages,
   and installing a plugin did not touch them, even without the rule.
+- **A pool that would stay closed (2027-01_01):** `zfs-dkms` removed without the command
+  that must follow: `nas check` says so, and after a restart the pool really was not open.
+  With the commands that it names, the pool was there after the next restart.
 - **PhotoStructure:** its download blocked and then working, its page, the page that
   offers another sign-in (nobody signed in with one), and the way back.
 - **The screen:** every page but those of step 10 in windows of 80x24 and 120x30, the
@@ -1410,6 +1413,24 @@ system and two for the data.
 Newest first. A version is named after its month and its number in that month:
 `YYYY-MM_NN`. Versions before 2026-12_14 were not public; where this manual names one of
 them, it is about a NAS that was set up with it.
+
+### 2027-01_01 (2027-01-01)
+
+Three places that could leave the pool closed at the next restart, without a word. The
+data was never in danger.
+Changed files: `00-install-all.sh`, `01-...sh`, `02-...sh`, `nas-after-update.sh` and
+`README.md`.
+
+- **`nas check`** looks whether the pool is imported at the next boot, and names the
+  commands if it is not. Before, it said that all is fine when the file was missing that
+  ZFS reads for it; removing `zfs-dkms` deletes that file.
+- **After a change to the Proxmox kernel by hand,** step 01 no longer names only the first
+  of the two commands that remove `zfs-dkms`.
+- **Step 02** also reports a `zfs-dkms` that is installed but could not be built. Before,
+  it said nothing then.
+
+An installed NAS gets this when `00-install-all.sh` runs once with the new files; no step
+runs again. The pool and `nas.conf` stay as they are.
 
 ### 2026-12_15 (2026-12-31)
 

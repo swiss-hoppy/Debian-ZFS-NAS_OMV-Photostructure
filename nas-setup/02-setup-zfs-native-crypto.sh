@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-# Step 02: Native-encrypted ZFS pool and its boot units (2026-12_15).
+# Step 02: Native-encrypted ZFS pool and its boot units (2027-01_01).
 # Creating a pool, it looks for the free disks (as long as there is none, it
 # waits for the owner to connect one) and asks for the pool's name, how the
 # disks work together (mirror, raidz, single) and which disks to use; the
@@ -456,7 +456,7 @@ report_kernel_module() {
         echo "  ${k##*/}: ZFS module ${has}"
     done
     if [[ "$(uname -r)" == *-pve &&
-          "$(dpkg-query -W -f='${Status}' zfs-dkms 2>/dev/null || true)" == *"install ok installed"* ]]; then
+          "$(dpkg-query -W -f='${Status}' zfs-dkms 2>/dev/null || true)" == "install ok "* ]]; then   # (also half installed)
         echo "  NOTE: zfs-dkms is still installed although the Proxmox kernel has its own"
         echo "        module. Remove it with 'apt-get remove zfs-dkms' (stop if apt also"
         echo "        wants to remove openmediavault-zfs). That deletes the file that opens"

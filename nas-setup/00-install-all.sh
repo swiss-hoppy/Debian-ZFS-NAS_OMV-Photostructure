@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # 00-install-all.sh: runs Steps 01-10 in order, reboots where required and
-# finishes with the setup summary (/root/NAS-SETUP-SUMMARY.txt). (2026-12_15)
+# finishes with the setup summary (/root/NAS-SETUP-SUMMARY.txt). (2027-01_01)
 #
 # Before: install Debian 13 yourself (no desktop, with the SSH server, a root
 # password) and copy this folder to the NAS, e.g. with scp into the home of

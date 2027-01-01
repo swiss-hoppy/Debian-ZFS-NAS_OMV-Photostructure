@@ -5,7 +5,7 @@
 # It only READS the system; the one file it writes is its own record of package
 # versions (/var/lib/nas-setup/after-update-versions), so the next run can show
 # what changed in between - not even that with NAS_CHECK_NO_RECORD=1 (the daily
-# check of nas-notify runs it so). (2026-12_15)
+# check of nas-notify runs it so). (2027-01_01)
 #
 #   bash nas-after-update.sh              run the checks
 #   bash nas-after-update.sh --install    install as /usr/local/sbin/nas-after-update,
@@ -31,8 +31,8 @@
 #      kernel: the ZFS tools are Proxmox's, zfs-dkms is not installed, and the
 #      rule of step 02 that keeps Debian's away is there and works.
 #   3. Pool: imported, healthy, unlocked, not too full (80% warning, 90%
-#      problem), all datasets mounted; the key file opens the pool at the next
-#      boot; the key's backup on the NAS is there and encrypted (no copy of
+#      problem), all datasets mounted; the pool is imported at the next boot, and
+#      the key file opens it; the key's backup on the NAS is there and encrypted (no copy of
 #      the key in plain text). The system disk: enough free space (below 2 GB
 #      warning, below 500 MB problem).
 #   4. Services: ZFS key loader, ZED, OMV engine, SSH, Samba, Docker, CPU policy;
@@ -78,6 +78,7 @@ OMV_CONFIG="${NAS_OMV_CONFIG:-/etc/openmediavault/config.xml}"
 OMV_DIRTY="${NAS_OMV_DIRTY:-/var/lib/openmediavault/dirtymodules.json}"
 OMV_CRON_DIR="${NAS_OMV_CRON_DIR:-/var/lib/openmediavault/cron.d}"
 ZFS_RULE="${NAS_ZFS_RULE:-/etc/apt/preferences.d/00-nas-zfs.pref}"
+ZFS_CACHE="/etc/zfs/zpool.cache"   # the pools that zfs-import-cache.service imports at boot
 GRUB_CFG="${NAS_GRUB_CFG:-/boot/grub/grub.cfg}"
 ROOT_KEYS="${NAS_ROOT_KEYS:-/root/.ssh/authorized_keys}"
 NTFY_YML="${NAS_NTFY_YML:-/etc/ntfy/server.yml}"
@@ -470,6 +471,16 @@ else
     ks="$(zfs get -H -o value keystatus "$ZFS_POOL" 2>/dev/null)"
     if [[ "$ks" == "available" ]]; then ok "Pool is unlocked (key loaded)."
     else fail "Pool is locked (keystatus ${ks})." "zfs load-key -a && zfs mount -a; check: systemctl status zfs-load-key"; fi
+    # The import at the next boot (step 02 sets it up): the service is on, and its file
+    # names the pool. Removing zfs-dkms deletes that file.
+    if unit_enabled zfs-import-cache.service && LC_ALL=C grep -qawF -- "$ZFS_POOL" "$ZFS_CACHE" 2>/dev/null; then
+        ok "The pool is imported at the next boot."
+    else
+        fail "The pool is not imported at the next boot: your data would be missing then (it is not lost)." \
+            "Do not reboot before both commands ran:" \
+            "zpool set cachefile=/etc/zfs/zpool.cache ${ZFS_POOL}" \
+            "systemctl enable zfs-import-cache.service"
+    fi
     # The key's backup and its recovery sheet on the NAS: encrypted (step 02,
     # nas key backup / sheet); copies in plain text, as older versions made
     # them, should not be there. A missing sheet is only a note (the backup is

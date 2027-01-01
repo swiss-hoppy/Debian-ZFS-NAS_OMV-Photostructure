@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 # -----------------------------------------------------------------------------
 # Step 01: Prepare Debian 13, install OpenMediaVault 8 and the Proxmox kernel.
-# Run on a fresh, minimal Debian 13 installation as root. (2026-12_14)
+# Run on a fresh, minimal Debian 13 installation as root. (2027-01_01)
 #
 #   bash 01-prepare-debian-omv.sh                   the whole step
 #   bash 01-prepare-debian-omv.sh --proxmox-kernel  only install the Proxmox
@@ -421,8 +421,9 @@ NEXT STEPS
   2. bash 02-setup-zfs-native-crypto.sh --refresh
      It applies OMV's pending ZFS change (the plugin switches to the kernel's
      own ZFS module) and reports which module is in use.
-  3. If it reports that zfs-dkms is still installed: apt-get remove zfs-dkms
-     (stop if apt also wants to remove openmediavault-zfs).
+  3. If it reports that zfs-dkms is still installed: remove it with the two
+     commands that it shows, one right after the other. Without the second
+     one, the pool is not opened at the next restart.
 The Debian kernel stays installed as a fallback boot entry; it has no ZFS
 module once zfs-dkms is gone, so the pool is not imported when you boot it.
 KERNEL_EOF
